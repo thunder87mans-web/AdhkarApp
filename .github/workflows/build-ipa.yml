@@ -1,0 +1,66 @@
+name: Build Unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: |
+          mkdir -p Sources
+          mv AdhkarApp.swift Sources/
+          cat << 'EOF' > project.yml
+          name: Adhkar
+          options:
+            bundleIdPrefix: com.local
+          targets:
+            Adhkar:
+              type: application
+              platform: iOS
+              deploymentTarget: "16.5"
+              sources: [Sources]
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.local.adhkar
+                  GENERATE_INFOPLIST_FILE: YES
+                  INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
+                  CODE_SIGN_IDENTITY: ""
+                  CODE_SIGNING_REQUIRED: NO
+                  CODE_SIGNING_ALLOWED: NO
+          EOF
+          xcodegen generate
+
+      - name: Build .app (No Code Signing)
+        run: |
+          xcodebuild \
+            -project Adhkar.xcodeproj \
+            -scheme Adhkar \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package as IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/Adhkar.app Payload/
+          zip -r Adhkar.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Adhkar-IPA
+          path: Adhkar.ipa
